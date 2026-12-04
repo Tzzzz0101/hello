@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.PropertySource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -33,11 +34,13 @@ import java.sql.SQLException;
 @Configuration
 @PropertySource("classpath:jdbc.properties")
 @EnableTransactionManagement
+// 登录日志切面要织入根容器的 AuthService，因此根容器也需要开启自动代理
+@EnableAspectJAutoProxy
 @ComponentScan(basePackages = "com.lab.emp",
         excludeFilters = {
                 @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = Controller.class),
                 @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = ControllerAdvice.class),
-                // 切面由 SpringMVC 子容器加载并织入（子容器中显式开启 @EnableAspectJAutoProxy）
+                // Web 层切面由 SpringMVC 子容器加载并织入（子容器中显式开启 @EnableAspectJAutoProxy）
                 @ComponentScan.Filter(type = FilterType.REGEX, pattern = "com\\.lab\\.emp\\.aspect\\..*"),
                 // 关键：SpringMvcConfig 本身也是 @Configuration，必须排除，否则根容器会
                 // 重复加载 @EnableWebMvc，在没有 ServletContext 的测试环境中直接启动失败
@@ -127,7 +130,7 @@ public class SpringConfig {
     @Bean
     public static MapperScannerConfigurer mapperScannerConfigurer() {
         MapperScannerConfigurer scanner = new MapperScannerConfigurer();
-        scanner.setBasePackage("com.lab.emp.mapper");
+        scanner.setBasePackage("com.lab.emp.mapper,com.lab.emp.ops.mapper");
         scanner.setSqlSessionFactoryBeanName("sqlSessionFactory");
         return scanner;
     }

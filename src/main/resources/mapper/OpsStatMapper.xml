@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lab.emp.ops.mapper.OpsStatMapper">
+
+    <resultMap id="OverviewMap" type="com.lab.emp.ops.vo.OpsStatVO$Overview">
+        <result property="totalArticles" column="total_articles"/>
+        <result property="totalCategories" column="total_categories"/>
+        <result property="totalUsers" column="total_users"/>
+        <result property="totalLogs" column="total_logs"/>
+        <result property="todayLogs" column="today_logs"/>
+        <result property="todayLogins" column="today_logins"/>
+        <result property="todayLoginFails" column="today_login_fails"/>
+        <result property="todayErrors" column="today_errors"/>
+        <result property="avgCostToday" column="avg_cost_today"/>
+        <result property="maxCostToday" column="max_cost_today"/>
+    </resultMap>
+
+    <resultMap id="StatusCountMap" type="com.lab.emp.ops.vo.OpsStatVO$StatusCount">
+        <result property="status" column="status"/>
+        <result property="statusText" column="status_text"/>
+        <result property="count" column="cnt"/>
+        <result property="views" column="views"/>
+    </resultMap>
+
+    <resultMap id="CategoryCountMap" type="com.lab.emp.ops.vo.OpsStatVO$CategoryCount">
+        <result property="categoryId" column="category_id"/>
+        <result property="categoryName" column="category_name"/>
+        <result property="count" column="cnt"/>
+        <result property="views" column="views"/>
+    </resultMap>
+
+    <resultMap id="TrendPointMap" type="com.lab.emp.ops.vo.OpsStatVO$TrendPoint">
+        <result property="date" column="d"/>
+        <result property="count" column="cnt"/>
+        <result property="views" column="views"/>
+    </resultMap>
+
+    <resultMap id="LoginTrendMap" type="com.lab.emp.ops.vo.OpsStatVO$LoginTrend">
+        <result property="date" column="d"/>
+        <result property="successCount" column="ok_cnt"/>
+        <result property="failCount" column="fail_cnt"/>
+    </resultMap>
+
+    <resultMap id="ActiveUserMap" type="com.lab.emp.ops.vo.OpsStatVO$ActiveUser">
+        <result property="userId" column="user_id"/>
+        <result property="username" column="username"/>
+        <result property="realName" column="real_name"/>
+        <result property="opCount" column="cnt"/>
+        <result property="errorCount" column="err_cnt"/>
+    </resultMap>
+
+    <resultMap id="ApiCostMap" type="com.lab.emp.ops.vo.OpsStatVO$ApiCost">
+        <result property="module" column="module"/>
+        <result property="calls" column="calls"/>
+        <result property="avgCost" column="avg_cost"/>
+        <result property="maxCost" column="max_cost"/>
+        <result property="p95Cost" column="p95_cost"/>
+        <result property="errorCalls" column="err_calls"/>
+    </resultMap>
+
+    <resultMap id="ModuleCountMap" type="com.lab.emp.ops.vo.OpsStatVO$ModuleCount">
+        <result property="module" column="module"/>
+        <result property="count" column="cnt"/>
+    </resultMap>
+
+    <!-- 指标卡：九个子查询在一次往返里完成，避免前端串行发九个请求 -->
+    <select id="overview" resultMap="OverviewMap">
+        SELECT
+            (SELECT COUNT(*) FROM cms_article WHERE deleted = 0)                        AS total_articles,
+            (SELECT COUNT(*) FROM cms_category WHERE deleted = 0)                       AS total_categories,
+            (SELECT COUNT(*) FROM sys_user WHERE deleted = 0)                           AS total_users,
+            (SELECT COUNT(*) FROM sys_log)                                             AS total_logs,
+            (SELECT COUNT(*) FROM sys_log WHERE create_time &gt;= CURDATE())              AS today_logs,
+            (SELECT COUNT(*) FROM sys_login_log WHERE login_time &gt;= CURDATE())         AS today_logins,
+            (SELECT COUNT(*) FROM sys_login_log WHERE success = 0
+                    AND login_time &gt;= CURDATE())                                        AS today_login_fails,
+            (SELECT COUNT(*) FROM sys_log WHERE status = 0 AND create_time &gt;= CURDATE()) AS today_errors,
+            (SELECT ROUND(AVG(cost_ms)) FROM sys_log WHERE create_time &gt;= CURDATE())    AS avg_cost_today,
+            (SELECT MAX(cost_ms) FROM sys_log WHERE create_time &gt;= CURDATE())           AS max_cost_today
+    </select>
+
+    <!-- 状态分布：CASE 把英文状态翻成前端直接可用的中文，ORDER BY FIELD 固定业务顺序 -->
+    <select id="statusDistribution" resultMap="StatusCountMap">
+        SELECT a.status,
+               CASE a.status
+                   WHEN 'DRAFT' THEN '草稿'
+                   WHEN 'PENDING' THEN '待审核'
+                   WHEN 'PUBLISHED' THEN '已发布'
+                   WHEN 'REJECTED' THEN '已驳回'
+                   WHEN 'OFFLINE' THEN '已下架'
+                   ELSE a.status END                                   AS status_text,
+               COUNT(*)                                                AS cnt,
+               COALESCE(SUM(a.view_count), 0)                          AS views
+        FROM cms_article a
+        WHERE a.deleted = 0
+        GROUP BY a.status
+        ORDER BY FIELD(a.status, 'DRAFT', 'PENDING', 'PUBLISHED', 'REJECTED', 'OFFLINE')
+    </select>
+
+    <!-- 分类 TOP N：LEFT JOIN 保证没有文章的分类也出现在结果里（cnt=0） -->
+    <select id="topCategories" resultMap="CategoryCountMap">
+        SELECT c.category_id,
+               c.category_name,
+               COUNT(a.article_id)                        AS cnt,
+               COALESCE(SUM(a.view_count), 0)             AS views
+        FROM cms_category c
+        LEFT JOIN cms_article a ON a.category_id = c.category_id AND a.deleted = 0
+        WHERE c.deleted = 0
+        GROUP BY c.category_id, c.category_name
+        ORDER BY cnt DESC, views DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 发布趋势：按天分组，缺失的日期在 Service 里补 0 -->
+    <select id="publishTrend" resultMap="TrendPointMap">
+        SELECT DATE_FORMAT(a.create_time, '%Y-%m-%d') AS d,
+               COUNT(*)                               AS cnt,
+               COALESCE(SUM(a.view_count), 0)         AS views
+        FROM cms_article a
+        WHERE a.deleted = 0
+          AND a.create_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE_FORMAT(a.create_time, '%Y-%m-%d')
+        ORDER BY d
+    </select>
+
+    <!-- 登录趋势：成功/失败两条曲线用条件聚合一次取回 -->
+    <select id="loginTrend" resultMap="LoginTrendMap">
+        SELECT DATE_FORMAT(login_time, '%Y-%m-%d')                     AS d,
+               SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END)            AS ok_cnt,
+               SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END)            AS fail_cnt
+        FROM sys_login_log
+        WHERE login_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE_FORMAT(login_time, '%Y-%m-%d')
+        ORDER BY d
+    </select>
+
+    <!-- 活跃用户：LEFT JOIN 用户表补真实姓名，按操作次数倒序 -->
+    <select id="activeUsers" resultMap="ActiveUserMap">
+        SELECT l.user_id,
+               u.username,
+               u.real_name,
+               COUNT(*)                                            AS cnt,
+               SUM(CASE WHEN l.status = 0 THEN 1 ELSE 0 END)       AS err_cnt
+        FROM sys_log l
+        LEFT JOIN sys_user u ON u.user_id = l.user_id
+        WHERE l.user_id IS NOT NULL
+          AND l.create_time &gt;= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+        GROUP BY l.user_id, u.username, u.real_name
+        ORDER BY cnt DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 接口耗时：窗口函数一次算出每模块的调用量与 p95，避免 N+1 式的逐模块查询 -->
+    <select id="apiCost" resultMap="ApiCostMap">
+        SELECT t.module,
+               COUNT(*)                                                     AS calls,
+               ROUND(AVG(t.cost_ms))                                        AS avg_cost,
+               MAX(t.cost_ms)                                               AS max_cost,
+               CAST(MAX(CASE WHEN t.rn = CEIL(t.total * 0.95) THEN t.cost_ms END) AS SIGNED) AS p95_cost,
+               SUM(CASE WHEN t.status = 0 THEN 1 ELSE 0 END)                AS err_calls
+        FROM (
+            SELECT module,
+                   cost_ms,
+                   status,
+                   ROW_NUMBER() OVER (PARTITION BY module ORDER BY cost_ms) AS rn,
+                   COUNT(*) OVER (PARTITION BY module)                      AS total
+            FROM sys_log
+            WHERE create_time &gt;= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+        ) t
+        GROUP BY t.module
+        ORDER BY calls DESC
+    </select>
+
+    <select id="moduleCount" resultMap="ModuleCountMap">
+        SELECT module, COUNT(*) AS cnt
+        FROM sys_log
+        WHERE create_time &gt;= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+        GROUP BY module
+        ORDER BY cnt DESC
+    </select>
+
+    <!-- 风控：锁定判断只查索引 (username, login_time, success) 覆盖的列 -->
+    <select id="countRecentFails" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_login_log
+        WHERE username = #{username}
+          AND success = 0
+          AND login_time &gt;= DATE_SUB(NOW(), INTERVAL #{minutes} MINUTE)
+    </select>
+
+</mapper>

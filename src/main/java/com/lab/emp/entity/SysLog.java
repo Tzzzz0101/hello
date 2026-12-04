@@ -20,10 +20,14 @@ public class SysLog {
     private String module;
     private String operation;
     private String method;
+    /** 请求路径，便于按接口统计耗时 */
+    private String requestUri;
     private String params;
     private String ip;
     private Integer costMs;
     private Integer status;
+    /** 业务结果码：200 成功 / 400 参数 / 403 越权 / 500 异常 */
+    private Integer resultCode;
     private String errorMsg;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -47,6 +51,9 @@ public class SysLog {
     public String getMethod() { return method; }
     public void setMethod(String method) { this.method = method; }
 
+    public String getRequestUri() { return requestUri; }
+    public void setRequestUri(String requestUri) { this.requestUri = requestUri; }
+
     public String getParams() { return params; }
     public void setParams(String params) { this.params = params; }
 
@@ -58,6 +65,9 @@ public class SysLog {
 
     public Integer getStatus() { return status; }
     public void setStatus(Integer status) { this.status = status; }
+
+    public Integer getResultCode() { return resultCode; }
+    public void setResultCode(Integer resultCode) { this.resultCode = resultCode; }
 
     public String getErrorMsg() { return errorMsg; }
     public void setErrorMsg(String errorMsg) { this.errorMsg = errorMsg; }

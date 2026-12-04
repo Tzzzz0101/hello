@@ -1,0 +1,47 @@
+﻿PASS  admin 登录
+PASS  admin 权限包含 ops:log:list
+PASS  预热导出 200
+PASS  操作日志列表 200
+PASS  操作日志含记录
+PASS  操作日志带 requestUri 字段
+PASS  按模块+结果筛选
+PASS  筛选结果状态均为成功
+PASS  非法排序键安全回落
+PASS  日志详情 7
+PASS  不存在日志 404
+PASS  CSV 导出 200
+PASS  CSV 含 BOM 与表头
+PASS  批量清理空数组 400
+PASS  登录日志列表 200
+PASS  登录日志有记录
+PASS  登录日志按结果筛选
+PASS  统计看板 200
+PASS  看板概览含文章总数
+PASS  看板状态分布 5 项
+PASS  看板发布趋势 7 天
+PASS  看板登录趋势 7 天
+PASS  看板接口耗时有 p95
+PASS  看板参数越界归一化
+PASS  系统监控 200
+PASS  数据库连通正常
+PASS  日志行数大于 0
+PASS  editor 登录
+PASS  editor 导出 403
+PASS  editor 清理 403
+PASS  editor 监控 403
+PASS  auditor 登录
+PASS  auditor 可查操作日志
+PASS  auditor 可看统计
+PASS  auditor 清理 403
+PASS  未登录 401
+PASS  未登录看板 401
+PASS  hacker 第 1 次失败 401
+PASS  hacker 第 2 次失败 401
+PASS  hacker 第 3 次失败 401
+PASS  hacker 第 4 次失败 401
+PASS  hacker 第 5 次失败 401
+PASS  第 6 次触发锁定提示
+PASS  锁定尝试已写入登录日志
+PASS  导出等运维操作已异步落库
+
+TOTAL=45 PASS=45 FAIL=0

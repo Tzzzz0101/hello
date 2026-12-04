@@ -30,7 +30,8 @@ import java.util.TimeZone;
 @Configuration
 @EnableWebMvc
 @EnableAspectJAutoProxy(proxyTargetClass = true)
-@ComponentScan(basePackages = {"com.lab.emp.controller", "com.lab.emp.aspect", "com.lab.emp.common"})
+@ComponentScan(basePackages = {"com.lab.emp.controller", "com.lab.emp.aspect", "com.lab.emp.common",
+        "com.lab.emp.ops.controller"})
 public class SpringMvcConfig implements WebMvcConfigurer {
 
     /**
