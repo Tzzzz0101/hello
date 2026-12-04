@@ -64,6 +64,8 @@ DELIMITER ;
 CALL add_index_if_missing('sys_log', 'idx_log_module_time', 'module, create_time');
 CALL add_index_if_missing('sys_log', 'idx_log_cost', 'cost_ms');
 CALL add_index_if_missing('sys_log', 'idx_log_status_time', 'status, create_time');
+-- 覆盖索引：活跃用户统计按时间过滤、按 user_id/username 分组，避免回表
+CALL add_index_if_missing('sys_log', 'idx_log_time_user', 'create_time, user_id, username');
 
 DROP PROCEDURE IF EXISTS add_index_if_missing;
 

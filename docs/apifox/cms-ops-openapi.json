@@ -1,0 +1,249 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "CMS 内容管理系统 · 模块③ 运维与统计",
+    "description": "《JAVA框架技术(一)》课程设计小组作业。统一返回 Result{code,message,data}；401=未登录，403=无权限，400=参数/业务校验失败，404=资源不存在。",
+    "version": "1.0.0"
+  },
+  "servers": [{ "url": "http://localhost:8080/emp-mis", "description": "本地 Tomcat 9" }],
+  "tags": [
+    { "name": "认证" },
+    { "name": "运维-操作日志" },
+    { "name": "运维-登录日志" },
+    { "name": "运维-统计看板" },
+    { "name": "运维-系统监控" }
+  ],
+  "paths": {
+    "/login": {
+      "post": {
+        "tags": ["认证"],
+        "summary": "登录",
+        "operationId": "login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password"],
+                "properties": {
+                  "username": { "type": "string", "example": "admin" },
+                  "password": { "type": "string", "example": "123456" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": 200, "message": "登录成功", "success": true,
+                  "data": {
+                    "userId": 1, "username": "admin", "realName": "系统管理员",
+                    "roleCodes": ["ADMIN"], "roleNames": ["系统管理员"],
+                    "permissions": ["dashboard:view", "article:list", "ops:log:list", "ops:stat:view", "ops:monitor:view"]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户名或口令错误 / 账号禁用 / 失败次数超限",
+            "content": { "application/json": { "example": { "code": 401, "message": "登录失败次数过多，请 15 分钟后再试", "data": null, "success": false } } }
+          }
+        }
+      }
+    },
+    "/ops/logs": {
+      "get": {
+        "tags": ["运维-操作日志"],
+        "summary": "分页查询操作日志",
+        "operationId": "pageOperLogs",
+        "parameters": [
+          { "name": "module", "in": "query", "schema": { "type": "string" }, "description": "模块名，如 文章管理" },
+          { "name": "username", "in": "query", "schema": { "type": "string" } },
+          { "name": "uri", "in": "query", "schema": { "type": "string" }, "description": "请求路径关键字" },
+          { "name": "keyword", "in": "query", "schema": { "type": "string" }, "description": "参数/异常信息关键字（服务端转义 % _）" },
+          { "name": "status", "in": "query", "schema": { "type": "integer", "enum": [0, 1] }, "description": "1 成功 0 失败" },
+          { "name": "minCost", "in": "query", "schema": { "type": "integer" }, "description": "最小耗时(ms)" },
+          { "name": "begin", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "end", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "default": 10, "maximum": 100 } },
+          { "name": "orderBy", "in": "query", "schema": { "type": "string", "enum": ["createTime", "costMs", "logId"], "default": "createTime" }, "description": "白名单，非法值回落 createTime" },
+          { "name": "orderDir", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "分页结果",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": 200, "message": "操作成功", "success": true,
+                  "data": {
+                    "page": 1, "size": 10, "total": 1, "pages": 1,
+                    "records": [{
+                      "logId": 1, "userId": 1, "username": "admin", "module": "运维管理",
+                      "operation": "导出日志", "method": "com.lab.emp.ops.controller.OperLogController.export",
+                      "requestUri": "/ops/logs/export", "params": "size=5", "ip": "127.0.0.1",
+                      "costMs": 12, "resultCode": 200, "status": 1, "errorMsg": null,
+                      "createTime": "2026-12-04 14:10:02"
+                    }]
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "未登录" },
+          "403": { "description": "无 ops:log:list 权限" }
+        }
+      },
+      "delete": {
+        "tags": ["运维-操作日志"],
+        "summary": "按 ID 批量删除日志",
+        "operationId": "deleteOperLogs",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "array", "items": { "type": "integer" } }, "example": [1, 2] } }
+        },
+        "responses": {
+          "200": { "description": "删除成功" },
+          "400": { "description": "空数组：请选择要删除的日志" },
+          "403": { "description": "无权限" }
+        }
+      }
+    },
+    "/ops/logs/{id}": {
+      "get": {
+        "tags": ["运维-操作日志"],
+        "summary": "日志详情",
+        "operationId": "getOperLog",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "日志详情" },
+          "404": { "description": "日志不存在，编号=999999" }
+        }
+      }
+    },
+    "/ops/logs/export": {
+      "get": {
+        "tags": ["运维-操作日志"],
+        "summary": "导出 CSV（UTF-8 BOM）",
+        "operationId": "exportOperLogs",
+        "parameters": [
+          { "name": "module", "in": "query", "schema": { "type": "string" } },
+          { "name": "username", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "integer" } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "default": 1000, "maximum": 5000 } }
+        ],
+        "responses": {
+          "200": { "description": "text/csv 文件流", "content": { "text/csv": { "schema": { "type": "string" } } } },
+          "403": { "description": "无 ops:log:export 权限" }
+        }
+      }
+    },
+    "/ops/logs/expired": {
+      "delete": {
+        "tags": ["运维-操作日志"],
+        "summary": "清理 N 天前的日志",
+        "operationId": "deleteExpiredLogs",
+        "parameters": [{ "name": "days", "in": "query", "schema": { "type": "integer", "default": 30, "minimum": 1, "maximum": 3650 } }],
+        "responses": { "200": { "description": "返回删除条数" }, "403": { "description": "无权限" } }
+      }
+    },
+    "/ops/login-logs": {
+      "get": {
+        "tags": ["运维-登录日志"],
+        "summary": "分页查询登录日志",
+        "operationId": "pageLoginLogs",
+        "parameters": [
+          { "name": "username", "in": "query", "schema": { "type": "string" } },
+          { "name": "success", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } },
+          { "name": "begin", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "end", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "default": 10, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "分页结果",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": 200, "message": "操作成功", "success": true,
+                  "data": { "page": 1, "size": 10, "total": 1, "pages": 1,
+                    "records": [{ "loginId": 1, "userId": 1, "username": "admin", "ip": "127.0.0.1",
+                      "userAgent": "Mozilla/5.0", "success": 1, "failReason": null, "loginTime": "2026-12-04 14:09:31" }] }
+                }
+              }
+            }
+          },
+          "403": { "description": "无 ops:login:list 权限" }
+        }
+      }
+    },
+    "/ops/stat/dashboard": {
+      "get": {
+        "tags": ["运维-统计看板"],
+        "summary": "统计看板聚合数据",
+        "operationId": "statDashboard",
+        "parameters": [
+          { "name": "days", "in": "query", "schema": { "type": "integer", "default": 7, "minimum": 1, "maximum": 90 }, "description": "趋势窗口天数" },
+          { "name": "top", "in": "query", "schema": { "type": "integer", "default": 5, "minimum": 1, "maximum": 20 }, "description": "分类/用户 TOP N" }
+        ],
+        "responses": {
+          "200": {
+            "description": "看板数据",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": 200, "message": "操作成功", "success": true,
+                  "data": {
+                    "overview": { "totalArticles": 4, "totalCategories": 6, "totalUsers": 3, "totalLogs": 12,
+                      "todayLogs": 12, "todayLogins": 11, "todayLoginFails": 6, "todayErrors": 5,
+                      "avgCostToday": 29, "maxCostToday": 12 },
+                    "statusDistribution": [{ "status": "PUBLISHED", "statusText": "已发布", "count": 2, "views": 224 }],
+                    "topCategories": [{ "categoryId": 4, "categoryName": "技术文档", "count": 2, "views": 224 }],
+                    "publishTrend": [{ "date": "2026-11-28", "count": 0, "views": 0 }],
+                    "loginTrend": [{ "date": "2026-11-28", "successCount": 0, "failCount": 0 }],
+                    "activeUsers": [{ "userId": 1, "username": "admin", "realName": "系统管理员", "opCount": 9, "errorCount": 0 }],
+                    "apiCost": [{ "module": "运维管理", "calls": 2, "avgCost": 8, "maxCost": 12, "p95Cost": 12, "errorCalls": 0 }],
+                    "moduleCount": [{ "module": "运维管理", "count": 2 }]
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "无 ops:stat:view 权限" }
+        }
+      }
+    },
+    "/ops/monitor": {
+      "get": {
+        "tags": ["运维-系统监控"],
+        "summary": "JVM / 数据库运行状态",
+        "operationId": "monitor",
+        "responses": {
+          "200": {
+            "description": "监控数据",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": 200, "message": "操作成功", "success": true,
+                  "data": { "javaVersion": "25.0.2", "osName": "Windows 11", "uptimeSeconds": 512,
+                    "dbOk": true, "dbLatencyMs": 3, "threadCount": 42,
+                    "heapUsedMb": 96, "heapMaxMb": 4096,
+                    "logTableRows": 12, "loginLogTableRows": 0 }
+                }
+              }
+            }
+          },
+          "403": { "description": "无 ops:monitor:view 权限" }
+        }
+      }
+    }
+  }
+}
